@@ -1,36 +1,147 @@
-# React + TypeScript + Vite
+# Tips Studio
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+面向企业产品界面文案的双语提示词工作台。
 
-## Packaging
+Tips Studio 将提示词类型、语气规则、内容规范、企业术语和模型生成组织在同一套工作流中，帮助产品、设计、内容、本地化和研发人员快速产出中英文界面文案，并保持术语与表达一致。
 
-Run `pnpm run package:release` to build and produce a single-file release in `release/tips-studio-<version>.zip`. The packaging script inlines JS/CSS into `index.html`, copies `favicon.svg`, `icons.svg`, `tm/*.csv`, and optional `files/*` support assets, validates the generated HTML, and then creates the zip.
+当前版本：`v1.8.24`
 
-Currently, two official plugins are available:
+> 当前定位为企业内部工具，同时评估外部推广可能。当前版本适合受控试点，尚不具备企业级身份、权限、集中治理和运维能力。
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+![Tips Studio 工作台](screenshot-studio-1440.png)
 
-## React Compiler
+## 主要能力
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+| 能力 | 当前实现 |
+| --- | --- |
+| 界面文案类型 | 12 类，包括确认阻断、工具提示、表单标签、报错提示、操作反馈、空状态、引导提示、权限提示和功能介绍等 |
+| 语气风格 | 6 种，包括中性客观、友好鼓励、安慰共情、警示严肃、幽默轻松和指令教学 |
+| 双语输出 | 同时生成中文和英文结果，支持单独复制、复制完整卡片和继续追问 |
+| 功能分层 | 功能介绍支持短句、长句和段落三种输出层级 |
+| 企业术语 | 内置 3 套术语表，共 30,766 条；支持本地检索、相似度排序和参考引用 |
+| 术语导入 | CSV、TSV、TXT、JSON、Markdown、XLS、XLSX |
+| 内容指南 | 8 个导航章节，覆盖基础原则、帮助、命名、报错、标点、数据和常用词汇 |
+| 历史记录 | 最近 20 条，保存在当前浏览器，可搜索、单条删除或全部清空 |
+| 模型接入 | OpenAI 兼容接口，支持 OpenAI、DeepSeek、Moonshot、Ollama 和自定义 Base URL |
 
-## Expanding the Oxlint configuration
+内容指南界面：
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
+![内容指南](screenshot-guide.png)
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+## 快速开始
+
+建议使用 Node.js 22 和 pnpm 9 或更高版本。
+
+```bash
+corepack enable
+pnpm install
+pnpm dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+开发服务器默认运行在：
+
+```text
+http://localhost:5173
+```
+
+常用命令：
+
+| 命令 | 说明 |
+| --- | --- |
+| `pnpm dev` | 启动开发服务器 |
+| `pnpm build` | 执行类型检查并构建到 `dist/` |
+| `pnpm preview` | 预览生产构建 |
+| `pnpm lint` | 执行 Oxlint 检查 |
+| `pnpm run package:release` | 构建并生成版本化发布包 |
+
+## 配置模型
+
+打开页面右上角的“模型设置”，选择服务商或填写自定义接口信息：
+
+| 预设 | Base URL | API Key |
+| --- | --- | --- |
+| OpenAI 兼容 | `https://api.openai.com/v1` | 需要 |
+| DeepSeek | `https://api.deepseek.com/v1` | 需要 |
+| Moonshot | `https://api.moonshot.cn/v1` | 需要 |
+| Ollama 本地 | `http://localhost:11434/v1` | 通常不需要 |
+
+配置步骤：
+
+1. 选择内置预设，或填写兼容 OpenAI Chat Completions 的 Base URL。
+2. 填写模型名称和 API Key。
+3. 使用“测试连接”确认端点和凭据可用。
+4. 保存配置后返回工作台生成文案。
+
+如果连接企业内网模型或 Ollama，需要确认浏览器能够访问目标地址，并确认接口允许当前页面的 CORS 请求。
+
+## 数据与安全
+
+当前版本是前端应用，仓库未包含自建业务服务端。
+
+- 模型配置、API Key、历史记录和术语偏好保存在当前浏览器的 `localStorage`。
+- 生成请求由浏览器直接发送到所配置的模型接口。
+- 历史记录和术语数据不会自动跨设备同步。
+- 不应输入个人敏感信息、账号密钥、未授权客户数据或超出使用边界的商业机密。
+- 不应在公共电脑或多人共用的浏览器配置中保存个人 API Key。
+- AI 输出必须经过内容、产品或本地化人员复核后才能进入正式产品。
+- 共享设备使用后，应清理浏览器站点数据和本地配置。
+
+对外部署前，应补充统一模型网关、身份认证、角色权限、敏感数据检测、审计、集中术语治理和密钥托管。
+
+## 构建与发布
+
+生成生产构建：
+
+```bash
+pnpm build
+```
+
+产物位于 `dist/`，可部署到内网静态服务器、对象存储或 GitHub Pages。
+
+生成版本化发布包：
+
+```bash
+pnpm run package:release
+```
+
+当前版本输出：
+
+```text
+release/tips-studio-1.8.24.zip
+```
+
+发布包会内联前端 JS 和 CSS，并保留 `favicon.svg`、`icons.svg` 与 `tm/*.csv` 术语文件。发布包不是严格意义上的单文件，部署时应保持包内目录结构。
+
+仓库已配置 GitHub Pages 自动部署：推送至 `main` 后，工作流会执行构建并发布 `dist/`。
+
+## 项目结构
+
+| 目录 | 说明 |
+| --- | --- |
+| `src/components/` | 工作台、结果、历史、内容指南和模型配置等界面组件 |
+| `src/data/` | 提示词类型、语气规则、模型预设和内容指南数据 |
+| `src/lib/` | 模型调用、术语检索、导入解析和本地存储 |
+| `public/tm/` | 内置术语表 |
+| `scripts/` | 发布打包脚本 |
+| `docs/` | 白皮书和相关文档 |
+| `.github/workflows/` | GitHub Pages 部署工作流 |
+
+## 当前限制
+
+- 单用户使用为主，没有登录、组织、角色权限和多人协作。
+- 数据以当前浏览器为边界，不支持跨设备同步和集中管理。
+- API Key 由使用者提供，尚未接入企业密钥托管。
+- 没有内置敏感信息识别、审计查询和发布审批。
+- 模型连通性依赖目标接口、网络策略和 CORS 配置。
+- 尚未形成外部商业交付所需的 SLA、计量计费、支持体系和合规模板。
+
+这些限制不影响内部受控试点，但在部门级推广和外部产品化前需要补齐。
+
+## 文档
+
+- [项目介绍与软件白皮书](docs/introduction.md)
+- [版本日志](CHANGELOG.md)
+
+## 版本说明
+
+版本号以 `package.json` 为准。当前版本为 `v1.8.24`。
