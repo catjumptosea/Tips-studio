@@ -152,6 +152,7 @@ release/tips-studio-1.8.24.zip
 ## 文档
 
 - [产品介绍](docs/introduction.md)
+- [演示视频](<docs/产品演示.mp4>)
 - [版本日志](CHANGELOG.md)
 
 ## 版本说明
