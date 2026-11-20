@@ -12,6 +12,10 @@ Tips Studio 将场景规则、语气要求、企业术语、文案指南和模�
 
 ![Tips Studio 工作台](screenshot-studio-1440.png)
 
+## Demo 试用
+
+[打开 Tips Studio Demo](https://catjumptosea.github.io/Tips-studio/?view=studio)
+
 ## 先看这三个问题
 
 - **不知道当前场景应该怎么写：** 选择 12 类界面文案中的对应场景，获取场景用途和写作规则。
