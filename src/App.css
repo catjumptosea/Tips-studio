@@ -1406,6 +1406,41 @@
   font-size: 0.9rem;
 }
 
+.result-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  border-radius: 7px;
+  padding: 10px 12px;
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+
+.result-banner svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.result-banner p {
+  margin: 0;
+}
+
+.result-banner p + p {
+  margin-top: 4px;
+}
+
+.result-banner.error {
+  color: var(--danger);
+  background: var(--danger-soft);
+  border: 1px solid var(--danger);
+}
+
+.result-banner.warn {
+  color: var(--warning);
+  background: var(--warning-soft);
+  border: 1px solid var(--warning);
+}
+
 .result-footer-actions {
   margin-top: auto;
   display: flex;
@@ -2144,6 +2179,16 @@
   color: var(--accent);
   font-size: 0.7rem;
   font-weight: 650;
+}
+
+.history-item-status {
+  color: var(--danger);
+  font-size: 0.68rem;
+  font-weight: 650;
+}
+
+.history-item-status.warn {
+  color: var(--warning);
 }
 
 .history-item-copy {

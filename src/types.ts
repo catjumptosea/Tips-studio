@@ -1,3 +1,11 @@
+export type ParseStatus = 'ok' | 'fallback'
+
+export type PromptWarning = {
+  level: 'warn' | 'error'
+  code: string
+  message: string
+}
+
 export type PromptCategory = {
   id: string
   label: string
@@ -8,6 +16,9 @@ export type PromptCategory = {
   rules: string[]
   examples: string[]
   modes?: string[]
+  maxChars?: number
+  maxCharsByMode?: Record<string, number>
+  noTrailingPeriod?: boolean
 }
 
 export type ToneOption = {
@@ -56,6 +67,8 @@ export type GeneratedPrompt = {
   raw: string
   results?: PromptLengthResult[]
   other?: string
+  parseStatus: ParseStatus
+  warnings: PromptWarning[]
 }
 
 export type TermRow = {

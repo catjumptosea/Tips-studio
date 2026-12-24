@@ -96,6 +96,11 @@ export function HistoryPanel({ items, onSelect, onDelete, onClear, onClose }: Hi
               <button type="button" className="history-item-main" onClick={() => onSelect(item)}>
                 <span className="history-item-label">{item.categoryLabel}</span>
                 <span className="history-item-tone">{item.toneLabel}</span>
+                {item.result.parseStatus === 'fallback' ? (
+                  <span className="history-item-status">未解析</span>
+                ) : item.result.warnings?.length ? (
+                  <span className="history-item-status warn">{item.result.warnings.length} 条提醒</span>
+                ) : null}
                 <span className="history-item-copy">{item.result.zh}</span>
                 <span className="history-item-time">{item.createdAt}</span>
               </button>

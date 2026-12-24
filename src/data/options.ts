@@ -20,6 +20,7 @@ export const promptCategories: PromptCategory[] = [
     component: 'Tooltip',
     rules: ['控制在 10 字以内，一句话说清', '解释“这是什么”，而非“怎么操作”', '避免重复已有文本信息'],
     examples: ['悬停到“分享”图标：分享到社交平台', '悬停到“VIP”：高级会员标识'],
+    maxChars: 10,
   },
   {
     id: 'label',
@@ -60,6 +61,8 @@ export const promptCategories: PromptCategory[] = [
     component: 'Toast / Snackbar',
     rules: ['控制在 15 字以内，一瞥即懂', '成功用“已+动词”，失败用“失败原因+建议”', '不要带句号，不要用“成功”二字赘述'],
     examples: ['保存成功', '已复制到剪贴板', '网络连接失败，请稍后重试'],
+    maxChars: 15,
+    noTrailingPeriod: true,
   },
   {
     id: 'empty',
@@ -119,6 +122,7 @@ export const promptCategories: PromptCategory[] = [
     purpose: '用一句话清晰传达核心功能，并按长度分层表达',
     component: 'Feature Copy',
     modes: ['短句', '长句', '段落'],
+    maxCharsByMode: { 短句: 20, 长句: 50, 段落: 100 },
     rules: [
       '需要先确认目标句式：短句、长句或段落',
       '短句（中文20字以内）：只回答“能做什么”，用于按钮、标签、图标旁',

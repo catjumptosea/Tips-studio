@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { Check, Clipboard, Copy, MessageCircle, RefreshCcw, SendHorizontal, Sparkles } from 'lucide-react'
-import type { GeneratedPrompt, PromptLengthResult } from '../types'
+import { Check, Clipboard, Copy, MessageCircle, RefreshCcw, SendHorizontal, Sparkles, TriangleAlert } from 'lucide-react'
+import type { GeneratedPrompt, PromptLengthResult, PromptWarning } from '../types'
 
 type ResultPanelProps = {
   result?: GeneratedPrompt
@@ -97,6 +97,9 @@ export function ResultPanel({ result, loading, error, onRegenerate, onFollowUp, 
   const activeTab = tabs.includes(activeTabId) ? activeTabId : (tabs[0] ?? '')
   const activeRaw = activeTab === '原始结果'
   const activeResult = activeRaw ? undefined : result.results?.find((item) => item.mode === activeTab)
+  const warnings: PromptWarning[] = result.warnings ?? []
+  const errorWarnings = warnings.filter((item) => item.level === 'error')
+  const warnWarnings = warnings.filter((item) => item.level === 'warn')
 
   return (
     <section className="result-panel">
@@ -106,6 +109,28 @@ export function ResultPanel({ result, loading, error, onRegenerate, onFollowUp, 
           <h2>双语提示词</h2>
         </div>
       </div>
+
+      {errorWarnings.length ? (
+        <div className="result-banner error" role="alert">
+          <TriangleAlert size={16} />
+          <div>
+            {errorWarnings.map((item) => (
+              <p key={item.code}>{item.message}</p>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      {warnWarnings.length ? (
+        <div className="result-banner warn" role="status">
+          <TriangleAlert size={16} />
+          <div>
+            {warnWarnings.map((item, index) => (
+              <p key={`${item.code}-${index}`}>{item.message}</p>
+            ))}
+          </div>
+        </div>
+      ) : null}
 
       {tabs.length ? (
         <div className="result-tabs-row">

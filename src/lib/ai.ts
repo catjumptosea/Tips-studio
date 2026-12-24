@@ -1,7 +1,38 @@
-import type { GenerateInput, GeneratedPrompt, PromptLengthResult, ProviderConfig } from '../types'
+import type {
+  GenerateInput,
+  GeneratedPrompt,
+  ParseStatus,
+  PromptLengthResult,
+  PromptWarning,
+  ProviderConfig,
+} from '../types'
 
 function normalizeBaseUrl(baseUrl: string) {
   return baseUrl.replace(/\/+$/, '')
+}
+
+function extractJsonBlock(text: string) {
+  const start = text.indexOf('{')
+  const end = text.lastIndexOf('}')
+  if (start === -1 || end === -1 || end <= start) return text
+  return text.slice(start, end + 1)
+}
+
+function buildFallback(
+  input: GenerateInput,
+  cleaned: string,
+  reason: string,
+): GeneratedPrompt {
+  return {
+    zh: input.useSceneAsChinese ? input.scene.trim() : cleaned,
+    en: cleaned,
+    component: input.category.component,
+    tone: input.tone.label,
+    category: input.category.label,
+    raw: cleaned,
+    parseStatus: 'fallback',
+    warnings: [{ level: 'error', code: 'fallback', message: reason }],
+  }
 }
 
 function buildSystemPrompt(input: GenerateInput) {
@@ -99,40 +130,56 @@ export async function generatePrompt(input: GenerateInput): Promise<GeneratedPro
   const content = data.choices?.[0]?.message?.content ?? ''
   const cleaned = content.replace(/```json|```/g, '').trim()
 
+  let parsed: Record<string, unknown>
   try {
-    const parsed = JSON.parse(cleaned)
-    const overrideZh = input.useSceneAsChinese ? input.scene.trim() : null
-    return {
-      zh: overrideZh ?? parsed.zh ?? '',
-      en: parsed.en ?? '',
-      component: parsed.component ?? input.category.component,
-      tone: input.tone.label,
-      category: input.category.label,
-      raw: cleaned,
-      results: Array.isArray(parsed.results)
-        ? parsed.results
-            .map(
-              (item: { mode?: string; zh?: string; en?: string }) =>
-                item && typeof item.zh === 'string' && typeof item.en === 'string'
-                  ? {
-                      mode: item.mode ?? input.modes?.[0] ?? '',
-                      zh: overrideZh ?? item.zh,
-                      en: item.en,
-                    }
-                  : null,
-            )
-            .filter((item: PromptLengthResult | null): item is PromptLengthResult => item !== null)
-        : undefined,
-      other: typeof parsed.other === 'string' ? parsed.other : undefined,
+    parsed = JSON.parse(extractJsonBlock(cleaned)) as Record<string, unknown>
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('JSON 根节点不是对象')
     }
   } catch {
-    return {
-      zh: input.useSceneAsChinese ? input.scene.trim() : cleaned,
-      en: cleaned,
-      component: input.category.component,
-      tone: input.tone.label,
-      category: input.category.label,
-      raw: cleaned,
-    }
+    return buildFallback(input, cleaned, 'AI 未按约定格式返回，以下内容为原始返回，请人工核对')
+  }
+
+  const rawZh = typeof parsed.zh === 'string' ? parsed.zh.trim() : ''
+  const rawEn = typeof parsed.en === 'string' ? parsed.en.trim() : ''
+  const overrideZh = input.useSceneAsChinese ? input.scene.trim() : null
+  const zh = overrideZh ?? rawZh
+  const en = rawEn
+
+  const warnings: PromptWarning[] = []
+  const parseStatus: ParseStatus = 'ok'
+  if (!zh) {
+    warnings.push({ level: 'error', code: 'missing-zh', message: '模型返回缺少中文内容（zh），请人工核对' })
+  }
+  if (!en) {
+    warnings.push({ level: 'error', code: 'missing-en', message: '模型返回缺少英文内容（en），请人工核对' })
+  }
+
+  const results: PromptLengthResult[] | undefined = Array.isArray(parsed.results)
+    ? parsed.results
+        .map((item) => {
+          if (!item || typeof item !== 'object') return null
+          const entry = item as { mode?: string; zh?: string; en?: string }
+          if (typeof entry.zh !== 'string' || typeof entry.en !== 'string') return null
+          return {
+            mode: entry.mode ?? input.modes?.[0] ?? '',
+            zh: overrideZh ?? entry.zh,
+            en: entry.en,
+          }
+        })
+        .filter((item): item is PromptLengthResult => item !== null)
+    : undefined
+
+  return {
+    zh,
+    en,
+    component: typeof parsed.component === 'string' && parsed.component.trim() ? parsed.component : input.category.component,
+    tone: input.tone.label,
+    category: input.category.label,
+    raw: cleaned,
+    results,
+    other: typeof parsed.other === 'string' ? parsed.other : undefined,
+    parseStatus,
+    warnings,
   }
 }

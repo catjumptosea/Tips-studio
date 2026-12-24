@@ -4,6 +4,7 @@ import './App.css'
 import type { GeneratedPrompt, HistoryItem, PromptCategory, ProviderConfig, ToneOption } from './types'
 import { getCategory, getTone, promptCategories, toneOptions, providerPresets } from './data/options'
 import { generatePrompt } from './lib/ai'
+import { validatePrompt } from './lib/validate'
 import { loadHistory, loadProviderConfig, saveHistory, saveProviderConfig } from './lib/storage'
 import { Header } from './components/Header'
 import { OptionPicker } from './components/OptionPicker'
@@ -139,7 +140,8 @@ export default function App() {
         currentResult: options?.followUp && result ? result : undefined,
         config,
       })
-      setResult(output)
+      const checked = validatePrompt(output, category)
+      setResult(checked)
       const now = new Date()
       const item: HistoryItem = {
         id: makeId(),
@@ -151,7 +153,7 @@ export default function App() {
         useReference,
         referenceText,
         modes: category.modes?.length ? modes : undefined,
-        result: output,
+        result: checked,
       }
       setHistory((items) => [item, ...items].slice(0, 20))
     } catch (e) {
