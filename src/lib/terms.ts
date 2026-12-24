@@ -1,4 +1,5 @@
 import type { TermMatch, TermRow, TermTable } from '../types'
+import { readJson, writeJson } from './storage'
 
 export type UploadedTermFile = {
   id: string
@@ -16,6 +17,47 @@ export type TermLibraryPrefs = {
 }
 
 const TERM_PREFS_KEY = 'tips-studio:term-library'
+
+export const MAX_UPLOADED_TERM_FILES = 20
+export const MAX_UPLOADED_TERM_ROWS = 50000
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string')
+}
+
+function isUploadedTermRow(value: unknown): value is TermRow {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+  const row = value as Record<string, unknown>
+  return typeof row.source === 'string' && typeof row.target === 'string'
+}
+
+function isUploadedTermFile(value: unknown): value is UploadedTermFile {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+  const item = value as Record<string, unknown>
+  if (typeof item.id !== 'string' || typeof item.label !== 'string') return false
+  if (typeof item.enabled !== 'boolean') return false
+  if (item.format !== undefined && typeof item.format !== 'string') return false
+  if (item.text !== undefined && typeof item.text !== 'string') return false
+  if (item.rows !== undefined && (!Array.isArray(item.rows) || !item.rows.every(isUploadedTermRow))) {
+    return false
+  }
+  return true
+}
+
+function isTermLibraryPrefs(value: unknown): value is TermLibraryPrefs {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+  const prefs = value as Record<string, unknown>
+  return (
+    isStringArray(prefs.disabled) &&
+    isStringArray(prefs.deleted) &&
+    Array.isArray(prefs.uploaded) &&
+    prefs.uploaded.every(isUploadedTermFile)
+  )
+}
+
+export function getUploadedTermRowCount(prefs: TermLibraryPrefs): number {
+  return prefs.uploaded.reduce((sum, item) => sum + (item.rows?.length ?? 0), 0)
+}
 
 export const BUILTIN_TERM_FILES = [
   { id: 'cws', label: 'cws_zh-CN' },
@@ -59,22 +101,15 @@ export async function loadBuiltinTermTables(deleted: string[], disabled: string[
 }
 
 export function loadTermLibraryPrefs(): TermLibraryPrefs {
-  try {
-    const raw = localStorage.getItem(TERM_PREFS_KEY)
-    if (!raw) return { disabled: [], deleted: [], uploaded: [] }
-    const parsed = JSON.parse(raw) as Partial<TermLibraryPrefs>
-    return {
-      disabled: Array.isArray(parsed.disabled) ? parsed.disabled : [],
-      deleted: Array.isArray(parsed.deleted) ? parsed.deleted : [],
-      uploaded: Array.isArray(parsed.uploaded) ? parsed.uploaded : [],
-    }
-  } catch {
-    return { disabled: [], deleted: [], uploaded: [] }
-  }
+  return readJson<TermLibraryPrefs>(
+    TERM_PREFS_KEY,
+    { disabled: [], deleted: [], uploaded: [] },
+    isTermLibraryPrefs,
+  )
 }
 
-export function saveTermLibraryPrefs(prefs: TermLibraryPrefs) {
-  localStorage.setItem(TERM_PREFS_KEY, JSON.stringify(prefs))
+export function saveTermLibraryPrefs(prefs: TermLibraryPrefs): boolean {
+  return writeJson(TERM_PREFS_KEY, prefs)
 }
 
 function splitCsvLine(line: string, delimiter: string): string[] {

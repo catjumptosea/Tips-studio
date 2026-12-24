@@ -3,8 +3,11 @@ import { ChevronLeft, ChevronRight, Database, Plus, Search, Table2, Trash2, X } 
 import type { TermMatch, TermTable } from '../types'
 import { detectUploadFormat, parseStoredRows, parseUploadedTermFile } from '../lib/termImporters'
 import {
+  getUploadedTermRowCount,
   loadBuiltinTermTables,
   loadTermLibraryPrefs,
+  MAX_UPLOADED_TERM_FILES,
+  MAX_UPLOADED_TERM_ROWS,
   parseTermText,
   saveTermLibraryPrefs,
   searchTerms,
@@ -329,7 +332,7 @@ export function TermLibraryPanel({
 
   function persist(prefs: typeof prefsRef.current) {
     prefsRef.current = prefs
-    saveTermLibraryPrefs(prefs)
+    return saveTermLibraryPrefs(prefs)
   }
 
   function toggleTable(id: string) {
@@ -340,13 +343,16 @@ export function TermLibraryPanel({
     const disabled = prefs.disabled.includes(id)
       ? prefs.disabled.filter((item) => item !== id)
       : [...prefs.disabled, id]
-    persist({
+    const saved = persist({
       ...prefs,
       disabled,
       uploaded: prefs.uploaded.map((item) =>
         item.id === id ? { ...item, enabled: !item.enabled } : item,
       ),
     })
+    if (!saved) {
+      setUploadError('本地存储空间不足，开关状态未能保存')
+    }
   }
 
   function deleteTable(id: string) {
@@ -359,7 +365,9 @@ export function TermLibraryPanel({
       uploaded: prefs.uploaded.filter((item) => item.id !== id),
       deleted: table?.builtin ? [...prefs.deleted, id] : prefs.deleted,
     }
-    persist(next)
+    if (!persist(next)) {
+      setUploadError('本地存储空间不足，删除操作未能保存')
+    }
   }
 
   function cancelSearch() {
@@ -378,6 +386,22 @@ export function TermLibraryPanel({
       setManagerOpen(true)
       return
     }
+    if (rows.length > MAX_UPLOADED_TERM_ROWS) {
+      setUploadError(`词条数量超过上限（最多 ${MAX_UPLOADED_TERM_ROWS.toLocaleString()} 条）`)
+      setManagerOpen(true)
+      return
+    }
+    const currentPrefs = prefsRef.current
+    if (currentPrefs.uploaded.length >= MAX_UPLOADED_TERM_FILES) {
+      setUploadError(`上传的数据表数量已达上限（最多 ${MAX_UPLOADED_TERM_FILES} 个）`)
+      setManagerOpen(true)
+      return
+    }
+    if (getUploadedTermRowCount(currentPrefs) + rows.length > MAX_UPLOADED_TERM_ROWS) {
+      setUploadError(`已上传词条总数超过上限（最多 ${MAX_UPLOADED_TERM_ROWS.toLocaleString()} 条）`)
+      setManagerOpen(true)
+      return
+    }
 
     const table: TermTable = {
       id: `upload-${Date.now()}`,
@@ -386,14 +410,19 @@ export function TermLibraryPanel({
       builtin: false,
       rows,
     }
-    setTables((current) => [...current, table])
-    persist({
-      ...prefsRef.current,
+    const saved = persist({
+      ...currentPrefs,
       uploaded: [
-        ...prefsRef.current.uploaded,
+        ...currentPrefs.uploaded,
         { id: table.id, label: file.name, enabled: true, format: detectUploadFormat(file), rows },
       ],
     })
+    if (!saved) {
+      setUploadError('本地存储空间不足，上传的数据表未能保存')
+      setManagerOpen(true)
+      return
+    }
+    setTables((current) => [...current, table])
     setManagerOpen(true)
   }
 

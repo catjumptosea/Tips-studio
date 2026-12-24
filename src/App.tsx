@@ -5,7 +5,7 @@ import type { GeneratedPrompt, HistoryItem, PromptCategory, ProviderConfig, Tone
 import { getCategory, getTone, promptCategories, toneOptions, providerPresets } from './data/options'
 import { generatePrompt } from './lib/ai'
 import { validatePrompt } from './lib/validate'
-import { loadHistory, loadProviderConfig, saveHistory, saveProviderConfig } from './lib/storage'
+import { loadHistory, loadProviderConfig, saveHistory, saveProviderConfig, writeJson } from './lib/storage'
 import { Header } from './components/Header'
 import { OptionPicker } from './components/OptionPicker'
 import { ProviderPanel } from './components/ProviderPanel'
@@ -68,6 +68,7 @@ export default function App() {
   const [termSearchCache, setTermSearchCache] = useState<TermSearchCache>()
   const [activePanel, setActivePanel] = useState<'result' | 'terms'>('result')
   const [activeView, setActiveView] = useState<'studio' | 'spec'>(getInitialActiveView)
+  const [storageWarning, setStorageWarning] = useState('')
   const [specSearchQuery, setSpecSearchQuery] = useState('')
   const applyingHistoryRef = useRef(false)
   const specContentRef = useRef<ContentSpecPageHandle | null>(null)
@@ -77,7 +78,7 @@ export default function App() {
   const tone: ToneOption = useMemo(() => getTone(toneId), [toneId])
 
   useEffect(() => {
-    saveProviderConfig(config)
+    if (!saveProviderConfig(config)) setStorageWarning('本地存储空间不足，模型配置可能未能保存')
   }, [config])
 
   useEffect(() => {
@@ -85,11 +86,13 @@ export default function App() {
     url.searchParams.set('view', activeView)
     if (activeView === 'studio') url.hash = ''
     window.history.replaceState(null, '', url.toString())
-    window.localStorage.setItem(activeViewStorageKey, activeView)
+    if (!writeJson(activeViewStorageKey, activeView)) {
+      setStorageWarning('本地存储空间不足，视图状态可能未能保存')
+    }
   }, [activeView])
 
   useEffect(() => {
-    saveHistory(history)
+    if (!saveHistory(history)) setStorageWarning('本地存储空间不足，历史记录可能未能保存，请清理旧记录')
   }, [history])
 
   useEffect(() => {
@@ -226,6 +229,14 @@ export default function App() {
 
   return (
     <div className="app-shell">
+      {storageWarning ? (
+        <div className="storage-warning" role="alert">
+          <span>{storageWarning}</span>
+          <button type="button" onClick={() => setStorageWarning('')} aria-label="关闭提示">
+            关闭
+          </button>
+        </div>
+      ) : null}
       <Header
         modelLabel={modelLabel}
         status={connection}

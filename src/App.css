@@ -39,6 +39,35 @@
   flex-direction: column;
 }
 
+.storage-warning {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 22px;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--warning);
+  background: var(--warning-soft);
+  border-bottom: 1px solid var(--warning);
+}
+
+.storage-warning button {
+  flex: 0 0 auto;
+  border: 1px solid var(--warning);
+  border-radius: 5px;
+  padding: 2px 9px;
+  font-size: 0.76rem;
+  color: var(--warning);
+  background: transparent;
+  cursor: pointer;
+}
+
+.storage-warning button:hover {
+  background: var(--warning);
+  color: #fff;
+}
+
 .app-header {
   height: 64px;
   flex: 0 0 64px;
