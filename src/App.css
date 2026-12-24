@@ -2419,6 +2419,18 @@
   background: var(--danger-soft);
 }
 
+.field-hint {
+  margin: 6px 0 0;
+  color: var(--text-soft);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  word-break: break-all;
+}
+
+.field-hint.error {
+  color: var(--danger);
+}
+
 @media (max-width: 1180px) {
   .studio-layout {
     grid-template-columns: 228px minmax(0, 1fr);

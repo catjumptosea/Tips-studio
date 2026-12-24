@@ -1,5 +1,6 @@
 import type { TermRow } from '../types'
 import { parseTermText } from './terms'
+import { resolveTermColumns } from './termColumns'
 
 type TermRecord = Record<string, unknown>
 
@@ -95,30 +96,7 @@ export function parseJsonTerms(text: string): TermRow[] {
   }
 }
 
-function initHeader(header: string[]) {
-  const source = ['source', 'src', '源', '原文', '中文', 'zh', 'chinese', 'term', 'word', 'key', 'label']
-  const target = ['target', 'dst', '译文', '英文', 'en', 'english', 'translation', 'value', 'meaning']
-
-  const lower = header.map((cell) => cell.toLowerCase())
-  const sourceIndex = lower.findIndex((cell) => source.some((name) => cell.includes(name)))
-  const targetIndex = lower.findIndex((cell) => target.some((name) => cell.includes(name)))
-
-  if (sourceIndex >= 0 || targetIndex >= 0) {
-    let column1 = sourceIndex >= 0 ? sourceIndex : 0
-    let column2 = targetIndex >= 0 ? targetIndex : 1
-    if (column1 === column2) {
-      if (column1 === 0) column2 = 1
-      else column1 = 1
-    }
-    return {
-      hasHeader: true,
-      source: column1,
-      target: column2,
-    }
-  }
-
-  return { hasHeader: false, source: 0, target: 1 }
-}
+const initHeader = resolveTermColumns
 
 function normalizeMatrix(matrix: unknown[][]) {
   const header = (matrix[0] || []).map((cell) => cleanCell(cell))

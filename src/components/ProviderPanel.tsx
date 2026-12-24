@@ -3,6 +3,7 @@ import { KeyRound, Settings2, TestTube2, X } from 'lucide-react'
 import type { ProviderConfig } from '../types'
 import { providerPresets } from '../data/options'
 import { testConnection } from '../lib/ai'
+import { checkBaseUrl } from '../lib/baseUrl'
 
 type ProviderPanelProps = {
   open: boolean
@@ -16,12 +17,15 @@ export function ProviderPanel({ open, config, onClose, onSave, onConnectionChang
   const [draft, setDraft] = useState<ProviderConfig>(config)
   const [status, setStatus] = useState<'idle' | 'testing' | 'ok' | 'error'>('idle')
   const [message, setMessage] = useState('')
+  const [saveError, setSaveError] = useState('')
+  const urlCheck = checkBaseUrl(draft.baseUrl)
 
   useEffect(() => {
     if (open) {
       setDraft(config)
       setStatus('idle')
       setMessage('')
+      setSaveError('')
     }
   }, [open, config])
 
@@ -39,6 +43,11 @@ export function ProviderPanel({ open, config, onClose, onSave, onConnectionChang
   }
 
   async function runConnectionTest() {
+    if (!urlCheck.ok) {
+      setStatus('error')
+      setMessage(urlCheck.reason)
+      return
+    }
     setStatus('testing')
     setMessage('正在测试连接…')
     try {
@@ -54,6 +63,10 @@ export function ProviderPanel({ open, config, onClose, onSave, onConnectionChang
   }
 
   function save() {
+    if (!urlCheck.ok) {
+      setSaveError(urlCheck.reason)
+      return
+    }
     onSave(draft)
     onClose()
   }
@@ -69,7 +82,7 @@ export function ProviderPanel({ open, config, onClose, onSave, onConnectionChang
           <div>
             <span className="eyebrow">AI 连接</span>
             <h2>模型接口配置</h2>
-            <p>Key 只保存在本地浏览器，不会上传到服务端。</p>
+            <p>Key 只保存在本地浏览器；生成时由浏览器直连你填写的 Base URL，Key 会随请求发送到该地址。</p>
           </div>
           <button type="button" className="icon-button" onClick={onClose} aria-label="关闭设置">
             <X size={18} />
@@ -99,9 +112,15 @@ export function ProviderPanel({ open, config, onClose, onSave, onConnectionChang
               id="base-url"
               type="text"
               value={draft.baseUrl}
-              onChange={(event) => setDraft({ ...draft, baseUrl: event.target.value })}
+              onChange={(event) => {
+                setDraft({ ...draft, baseUrl: event.target.value })
+                setSaveError('')
+              }}
               placeholder="https://api.openai.com/v1"
             />
+            <p className={urlCheck.ok ? 'field-hint' : 'field-hint error'}>
+              {urlCheck.ok ? `请求将发送到 ${urlCheck.origin}` : urlCheck.reason}
+            </p>
           </div>
 
           <div className="form-field">
@@ -144,6 +163,7 @@ export function ProviderPanel({ open, config, onClose, onSave, onConnectionChang
         </div>
 
         {message ? <div className={`connection-message ${status}`}>{message}</div> : null}
+        {saveError ? <div className="connection-message error">{saveError}</div> : null}
       </aside>
     </div>
   )

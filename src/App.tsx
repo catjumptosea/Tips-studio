@@ -3,7 +3,7 @@ import { FileText, Search, Settings, WandSparkles } from 'lucide-react'
 import './App.css'
 import type { GeneratedPrompt, HistoryItem, PromptCategory, ProviderConfig, ToneOption } from './types'
 import { getCategory, getTone, promptCategories, toneOptions, providerPresets } from './data/options'
-import { generatePrompt } from './lib/ai'
+import { clipGenerateInput, generatePrompt } from './lib/ai'
 import { validatePrompt } from './lib/validate'
 import { loadHistory, loadProviderConfig, saveHistory, saveProviderConfig, writeJson } from './lib/storage'
 import { Header } from './components/Header'
@@ -131,7 +131,7 @@ export default function App() {
     setError('')
     setActivePanel('result')
     try {
-      const output = await generatePrompt({
+      const output = await generatePrompt(clipGenerateInput({
         category,
         tone,
         scene,
@@ -142,7 +142,7 @@ export default function App() {
         followUp: options?.followUp,
         currentResult: options?.followUp && result ? result : undefined,
         config,
-      })
+      }))
       const checked = validatePrompt(output, category)
       setResult(checked)
       const now = new Date()

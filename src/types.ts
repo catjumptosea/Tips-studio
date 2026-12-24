@@ -1,3 +1,5 @@
+export type TermColumnIndexes = { hasHeader: boolean; source: number; target: number }
+
 export type ParseStatus = 'ok' | 'fallback'
 
 export type PromptWarning = {

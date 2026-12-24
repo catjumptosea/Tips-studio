@@ -1,5 +1,6 @@
 import type { TermMatch, TermRow, TermTable } from '../types'
 import { readJson, writeJson } from './storage'
+import { resolveTermColumns } from './termColumns'
 
 export type UploadedTermFile = {
   id: string
@@ -153,14 +154,16 @@ export function parseTermText(text: string): TermRow[] {
   if (lines.length < 2) return []
   const delimiter = detectDelimiter(lines[0])
   const rows: TermRow[] = []
+  const table = lines.map((line) => splitCsvLine(line, delimiter).map(cleanCell))
+  const columns = resolveTermColumns(table[0] ?? [])
+  const data = columns.hasHeader ? table.slice(1) : table
 
-  lines.forEach((line) => {
-    const cells = splitCsvLine(line, delimiter)
+  data.forEach((cells) => {
     if (cells.length < 2) return
     if (cells.some((cell) => /PSLCODE|Source Access Key|Target Access Key/i.test(cell))) return
 
-    const source = cleanCell(cells[1] ?? cells[cells.length - 2] ?? '')
-    const target = cleanCell(cells[2] ?? cells[cells.length - 1] ?? '')
+    const source = cells[columns.source] ?? cells[0] ?? ''
+    const target = cells[columns.target] ?? cells[1] ?? ''
     if (source || target) {
       rows.push({ source, target })
     }
