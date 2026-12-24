@@ -471,7 +471,6 @@ export default function App() {
               error={error}
               onRegenerate={() => runGenerate()}
               onFollowUp={(text) => runGenerate({ followUp: text })}
-              resultModes={category.modes?.length ? modes : []}
             />
           </div>
 

@@ -8,10 +8,9 @@ type ResultPanelProps = {
   error?: string
   onRegenerate: () => void
   onFollowUp: (text: string) => void
-  resultModes?: string[]
 }
 
-export function ResultPanel({ result, loading, error, onRegenerate, onFollowUp, resultModes = [] }: ResultPanelProps) {
+export function ResultPanel({ result, loading, error, onRegenerate, onFollowUp }: ResultPanelProps) {
   const [copied, setCopied] = useState('')
   const [activeTabId, setActiveTab] = useState('')
   const [followUpOpen, setFollowUpOpen] = useState(false)
@@ -26,7 +25,8 @@ export function ResultPanel({ result, loading, error, onRegenerate, onFollowUp, 
   function buildCardCopy(result: GeneratedPrompt, activeTab: string, activeResult?: PromptLengthResult) {
     if (activeTab === '原始结果') return result.raw || ''
 
-    const item = activeResult ?? { zh: result.zh, en: result.en }
+    const item = activeResult ?? (activeTab === '结果' ? { zh: result.zh, en: result.en } : null)
+    if (!item) return ''
     return `中文提示词：${item.zh}\nEnglish prompt: ${item.en}`
   }
 
@@ -92,8 +92,8 @@ export function ResultPanel({ result, loading, error, onRegenerate, onFollowUp, 
     )
   }
 
-  const tabModes = resultModes
-  const tabs = tabModes.length ? [...tabModes, '原始结果'] : ['结果', '原始结果']
+  const resultModesWithData = (result.results ?? []).filter((item) => item.mode).map((item) => item.mode)
+  const tabs = resultModesWithData.length ? [...resultModesWithData, '原始结果'] : ['结果', '原始结果']
   const activeTab = tabs.includes(activeTabId) ? activeTabId : (tabs[0] ?? '')
   const activeRaw = activeTab === '原始结果'
   const activeResult = activeRaw ? undefined : result.results?.find((item) => item.mode === activeTab)
@@ -169,10 +169,15 @@ export function ResultPanel({ result, loading, error, onRegenerate, onFollowUp, 
           </div>
           <p className="copy-body">{result.raw || '暂无原始内容'}</p>
         </div>
-      ) : activeResult ? (
-        renderLanguagePair(activeResult.mode, activeResult.zh, activeResult.en)
+      ) : activeResult || activeTab === '结果' ? (
+        renderLanguagePair(activeResult?.mode ?? 'default', activeResult?.zh ?? result.zh, activeResult?.en ?? result.en)
       ) : (
-        renderLanguagePair('default', result.zh, result.en)
+        <div className="result-banner warn" role="status">
+          <TriangleAlert size={16} />
+          <div>
+            <p>本次生成没有返回「{activeTab}」的结果，请重新生成后再查看。</p>
+          </div>
+        </div>
       )}
 
       <div className="result-footer-actions">
