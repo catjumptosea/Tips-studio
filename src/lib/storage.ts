@@ -3,11 +3,34 @@ import type { GeneratedPrompt, HistoryItem, ProviderConfig, PromptWarning } from
 const CONFIG_KEY = 'tips-studio:provider-config'
 const HISTORY_KEY = 'tips-studio:history'
 
+export const STORAGE_SCHEMA_VERSION = 1
+
+type Envelope<T> = {
+  schemaVersion: number
+  data: T
+}
+
+function isEnvelope(value: unknown): value is Envelope<unknown> {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    typeof (value as Record<string, unknown>).schemaVersion === 'number' &&
+    'data' in (value as Record<string, unknown>)
+  )
+}
+
 export function readJson<T>(key: string, fallback: T, validate?: (value: unknown) => value is T): T {
   try {
     const raw = localStorage.getItem(key)
     if (!raw) return fallback
     const parsed: unknown = JSON.parse(raw)
+    if (isEnvelope(parsed) && parsed.schemaVersion === STORAGE_SCHEMA_VERSION) {
+      const data = parsed.data
+      if (validate && !validate(data)) return fallback
+      return data as T
+    }
+    if (isEnvelope(parsed)) return fallback
     if (validate && !validate(parsed)) return fallback
     return parsed as T
   } catch {
@@ -17,7 +40,7 @@ export function readJson<T>(key: string, fallback: T, validate?: (value: unknown
 
 export function writeJson<T>(key: string, value: T): boolean {
   try {
-    localStorage.setItem(key, JSON.stringify(value))
+    localStorage.setItem(key, JSON.stringify({ schemaVersion: STORAGE_SCHEMA_VERSION, data: value }))
     return true
   } catch {
     return false
