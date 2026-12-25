@@ -1525,7 +1525,7 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  flex: 1;
+  flex: 1 0 auto;
   min-height: 0;
   border: 1px solid var(--line);
   border-radius: var(--radius);
