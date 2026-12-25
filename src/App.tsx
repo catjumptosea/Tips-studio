@@ -1,7 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { FileText, Search, Settings, WandSparkles } from 'lucide-react'
 import './App.css'
-import type { GeneratedPrompt, HistoryItem, PromptCategory, ProviderConfig, ToneOption } from './types'
+import type {
+  GeneratedPrompt,
+  HistoryItem,
+  PromptCategory,
+  PromptResultContext,
+  ProviderConfig,
+  ToneOption,
+} from './types'
 import { getCategory, getTone, promptCategories, toneOptions, providerPresets } from './data/options'
 import { clipGenerateInput, generatePrompt } from './lib/ai'
 import { validatePrompt } from './lib/validate'
@@ -113,7 +120,7 @@ export default function App() {
     return Boolean(config.apiKey.trim() && config.baseUrl.trim() && config.model.trim())
   }
 
-  async function runGenerate(options?: { followUp?: string }) {
+  async function runGenerate(options?: { followUp?: string; followUpSource?: PromptResultContext }) {
     if (!scene.trim()) {
       setScenePromptOpen(true)
       setConfigPromptOpen(false)
@@ -140,7 +147,7 @@ export default function App() {
         referenceText,
         modes: category.modes?.length ? modes : undefined,
         followUp: options?.followUp,
-        currentResult: options?.followUp && result ? result : undefined,
+        currentResult: options?.followUp ? options.followUpSource : undefined,
         config,
       }))
       const checked = validatePrompt(output, category)
@@ -470,7 +477,7 @@ export default function App() {
               loading={loading}
               error={error}
               onRegenerate={() => runGenerate()}
-              onFollowUp={(text) => runGenerate({ followUp: text })}
+              onFollowUp={(text, source) => runGenerate({ followUp: text, followUpSource: source })}
             />
           </div>
 

@@ -2,11 +2,11 @@ import type {
   GenerateInput,
   GeneratedPrompt,
   ParseStatus,
-  PromptLengthResult,
   PromptWarning,
   ProviderConfig,
 } from '../types'
 import { checkBaseUrl } from './baseUrl'
+import { sanitizeModeResults } from './resultModes'
 
 const MAX_SCENE_CHARS = 2000
 const MAX_REFERENCE_CHARS = 4000
@@ -109,7 +109,7 @@ function buildUserPrompt(input: GenerateInput) {
   if (input.followUp) {
     const followUp = limitText(input.followUp, MAX_FOLLOW_UP_CHARS)
     const currentResult = input.currentResult
-      ? `当前已生成结果：\nzh: ${input.currentResult.zh}\nen: ${input.currentResult.en}`
+      ? `当前已生成结果（${input.currentResult.mode ? `模式：${input.currentResult.mode}` : '默认结果'}）：\nzh: ${input.currentResult.zh}\nen: ${input.currentResult.en}`
       : ''
     if (currentResult) parts.push(currentResult)
     parts.push(`追加调整要求：\n${fence(followUp)}`)
@@ -200,20 +200,11 @@ export async function generatePrompt(input: GenerateInput): Promise<GeneratedPro
     warnings.push({ level: 'error', code: 'missing-en', message: '模型返回缺少英文内容（en），请人工核对' })
   }
 
-  const results: PromptLengthResult[] | undefined = Array.isArray(parsed.results)
-    ? parsed.results
-        .map((item) => {
-          if (!item || typeof item !== 'object') return null
-          const entry = item as { mode?: string; zh?: string; en?: string }
-          if (typeof entry.zh !== 'string' || typeof entry.en !== 'string') return null
-          return {
-            mode: entry.mode ?? input.modes?.[0] ?? '',
-            zh: overrideZh ?? entry.zh,
-            en: entry.en,
-          }
-        })
-        .filter((item): item is PromptLengthResult => item !== null)
-    : undefined
+  const sanitizedResults = sanitizeModeResults(parsed.results, {
+    requestedModes: input.modes,
+    overrideZh,
+  })
+  warnings.push(...sanitizedResults.warnings)
 
   return {
     zh,
@@ -222,7 +213,7 @@ export async function generatePrompt(input: GenerateInput): Promise<GeneratedPro
     tone: input.tone.label,
     category: input.category.label,
     raw: cleaned,
-    results,
+    results: sanitizedResults.results,
     other: typeof parsed.other === 'string' ? parsed.other : undefined,
     parseStatus,
     warnings,

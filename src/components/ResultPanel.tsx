@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { Check, Clipboard, Copy, MessageCircle, RefreshCcw, SendHorizontal, Sparkles, TriangleAlert } from 'lucide-react'
-import type { GeneratedPrompt, PromptLengthResult, PromptWarning } from '../types'
+import type { GeneratedPrompt, PromptResultContext, PromptWarning } from '../types'
+import { getUsableModeResults, hasCompleteResultPair } from '../lib/resultModes'
 
 type ResultPanelProps = {
   result?: GeneratedPrompt
   loading: boolean
   error?: string
   onRegenerate: () => void
-  onFollowUp: (text: string) => void
+  onFollowUp: (text: string, source: PromptResultContext) => void
 }
 
 export function ResultPanel({ result, loading, error, onRegenerate, onFollowUp }: ResultPanelProps) {
@@ -22,12 +23,11 @@ export function ResultPanel({ result, loading, error, onRegenerate, onFollowUp }
     window.setTimeout(() => setCopied(''), 1400)
   }
 
-  function buildCardCopy(result: GeneratedPrompt, activeTab: string, activeResult?: PromptLengthResult) {
+  function buildCardCopy(result: GeneratedPrompt, activeTab: string, activeResult?: PromptResultContext) {
     if (activeTab === '原始结果') return result.raw || ''
 
-    const item = activeResult ?? (activeTab === '结果' ? { zh: result.zh, en: result.en } : null)
-    if (!item) return ''
-    return `中文提示词：${item.zh}\nEnglish prompt: ${item.en}`
+    if (!activeResult) return ''
+    return `中文提示词：${activeResult.zh}\nEnglish prompt: ${activeResult.en}`
   }
 
   function renderLanguagePair(id: string, zh: string, en: string) {
@@ -92,11 +92,24 @@ export function ResultPanel({ result, loading, error, onRegenerate, onFollowUp }
     )
   }
 
-  const resultModesWithData = (result.results ?? []).filter((item) => item.mode).map((item) => item.mode)
-  const tabs = resultModesWithData.length ? [...resultModesWithData, '原始结果'] : ['结果', '原始结果']
+  const modeResults = getUsableModeResults(result.results)
+  const tabs = modeResults.length ? [...modeResults.map((item) => item.mode), '原始结果'] : ['结果', '原始结果']
   const activeTab = tabs.includes(activeTabId) ? activeTabId : (tabs[0] ?? '')
   const activeRaw = activeTab === '原始结果'
-  const activeResult = activeRaw ? undefined : result.results?.find((item) => item.mode === activeTab)
+  const activeModeResult = activeRaw ? undefined : modeResults.find((item) => item.mode === activeTab)
+  const activeResult: PromptResultContext | undefined = activeRaw
+    ? undefined
+    : activeModeResult
+      ? { mode: activeModeResult.mode, zh: activeModeResult.zh, en: activeModeResult.en }
+      : activeTab === '结果' && hasCompleteResultPair(result.zh, result.en)
+        ? { zh: result.zh.trim(), en: result.en.trim() }
+        : undefined
+  const canCopyCard = activeRaw ? Boolean(result.raw) : Boolean(activeResult)
+  const followUpHint = activeRaw
+    ? '原始结果仅用于核对，请先切换到具体文案再追问'
+    : !activeResult
+      ? '当前没有完整的中英文结果，暂时无法追问'
+      : ''
   const warnings: PromptWarning[] = result.warnings ?? []
   const errorWarnings = warnings.filter((item) => item.level === 'error')
   const warnWarnings = warnings.filter((item) => item.level === 'warn')
@@ -114,8 +127,8 @@ export function ResultPanel({ result, loading, error, onRegenerate, onFollowUp }
         <div className="result-banner error" role="alert">
           <TriangleAlert size={16} />
           <div>
-            {errorWarnings.map((item) => (
-              <p key={item.code}>{item.message}</p>
+            {errorWarnings.map((item, index) => (
+              <p key={`${item.code}-${index}`}>{item.message}</p>
             ))}
           </div>
         </div>
@@ -151,6 +164,7 @@ export function ResultPanel({ result, loading, error, onRegenerate, onFollowUp }
           <button
             type="button"
             className="ghost-button card-copy-button"
+            disabled={!canCopyCard}
             onClick={() => copy(buildCardCopy(result, activeTab, activeResult), 'card')}
           >
             {copied === 'card' ? <Check size={16} /> : <Copy size={16} />}
@@ -169,19 +183,29 @@ export function ResultPanel({ result, loading, error, onRegenerate, onFollowUp }
           </div>
           <p className="copy-body">{result.raw || '暂无原始内容'}</p>
         </div>
-      ) : activeResult || activeTab === '结果' ? (
-        renderLanguagePair(activeResult?.mode ?? 'default', activeResult?.zh ?? result.zh, activeResult?.en ?? result.en)
+      ) : activeResult ? (
+        renderLanguagePair(activeResult.mode ?? 'default', activeResult.zh, activeResult.en)
       ) : (
         <div className="result-banner warn" role="status">
           <TriangleAlert size={16} />
           <div>
-            <p>本次生成没有返回「{activeTab}」的结果，请重新生成后再查看。</p>
+            <p>
+              {activeTab === '结果'
+                ? '本次生成没有可用的默认结果，请重新生成后再查看。'
+                : `本次生成没有返回可用的「${activeTab}」结果，请重新生成后再查看。`}
+            </p>
           </div>
         </div>
       )}
 
       <div className="result-footer-actions">
-        <button type="button" className="ghost-button" onClick={() => setFollowUpOpen((value) => !value)}>
+        <button
+          type="button"
+          className="ghost-button"
+          disabled={!activeResult}
+          title={!activeResult ? followUpHint : undefined}
+          onClick={() => setFollowUpOpen((value) => !value)}
+        >
           <MessageCircle size={16} />
           继续追问
         </button>
@@ -191,14 +215,14 @@ export function ResultPanel({ result, loading, error, onRegenerate, onFollowUp }
         </button>
       </div>
 
-      {followUpOpen ? (
+      {followUpOpen && activeResult ? (
         <form
           className="follow-up-panel"
           onSubmit={(event) => {
             event.preventDefault()
             const value = followUpText.trim()
-            if (!value) return
-            onFollowUp(value)
+            if (!value || !activeResult) return
+            onFollowUp(value, activeResult)
             setFollowUpText('')
             setFollowUpOpen(false)
           }}

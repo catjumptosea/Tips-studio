@@ -132,9 +132,14 @@ button {
   color: var(--text);
 }
 
-.ghost-button:hover {
+.ghost-button:not(:disabled):hover {
   border-color: var(--line-strong);
   background: var(--surface-2);
+}
+
+.ghost-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .primary-button {

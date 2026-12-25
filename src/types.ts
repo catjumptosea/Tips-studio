@@ -41,6 +41,12 @@ export type ProviderConfig = {
   model: string
 }
 
+export type PromptResultContext = {
+  mode?: string
+  zh: string
+  en: string
+}
+
 export type GenerateInput = {
   category: PromptCategory
   tone: ToneOption
@@ -50,7 +56,7 @@ export type GenerateInput = {
   referenceText: string
   modes?: string[]
   followUp?: string
-  currentResult?: GeneratedPrompt
+  currentResult?: PromptResultContext
   config: ProviderConfig
 }
 
