@@ -35,9 +35,14 @@ const TARGET_KEYS = [
   'description',
 ]
 
-function cleanCell(value: unknown) {
-  if (value == null) return ''
-  return String(value).replace(/\s+/g, ' ').trim()
+function cleanCell(value: unknown): string | null {
+  if (typeof value === 'string') {
+    const cleaned = value.replace(/\s+/g, ' ').trim()
+    return cleaned === '[object Object]' ? null : cleaned
+  }
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : null
+  if (typeof value === 'boolean') return String(value)
+  return null
 }
 
 function rowFromObject(item: TermRecord): TermRow | null {
@@ -99,51 +104,86 @@ export function parseJsonTerms(text: string): TermRow[] {
 const initHeader = resolveTermColumns
 
 function normalizeMatrix(matrix: unknown[][]) {
-  const header = (matrix[0] || []).map((cell) => cleanCell(cell))
+  const firstRow = Array.isArray(matrix[0]) ? matrix[0] : []
+  const header = firstRow.map((cell) => cleanCell(cell) ?? '')
   const indexes = initHeader(header)
-  const data = (indexes.hasHeader ? matrix.slice(1) : matrix).map((row) =>
-    row.map((cell) => cleanCell(cell)),
-  )
+  const data = indexes.hasHeader ? matrix.slice(1) : matrix
 
   return data.flatMap((row) => {
-    const source = row[indexes.source] ?? row[0] ?? ''
-    const target = row[indexes.target] ?? row[1] ?? ''
-    if (!source && !target) return []
+    if (!Array.isArray(row)) return []
+    const cells = row.map((cell) => cleanCell(cell) ?? '')
+    const source = cells[indexes.source] ?? cells[0] ?? ''
+    const target = cells[indexes.target] ?? cells[1] ?? ''
+    if (!source || !target) return []
     return [{ source, target }]
   })
 }
 
+function hasUnescapedPipe(line: string) {
+  let escaped = false
+  for (const char of line) {
+    if (escaped) {
+      escaped = false
+    } else if (char === '\\') {
+      escaped = true
+    } else if (char === '|') {
+      return true
+    }
+  }
+  return false
+}
+
+function splitMarkdownRow(line: string): string[] {
+  const trimmed = line.trim()
+  const cells: string[] = []
+  let current = ''
+  let escaped = false
+
+  for (const char of trimmed) {
+    if (escaped) {
+      current += char === '|' ? '|' : `\\${char}`
+      escaped = false
+    } else if (char === '\\') {
+      escaped = true
+    } else if (char === '|') {
+      cells.push(current)
+      current = ''
+    } else {
+      current += char
+    }
+  }
+
+  if (escaped) current += '\\'
+  cells.push(current)
+
+  if (cells.length > 1 && trimmed.startsWith('|') && cells[0].trim() === '') cells.shift()
+  if (cells.length > 1 && trimmed.endsWith('|') && cells[cells.length - 1].trim() === '') cells.pop()
+  return cells.map((cell) => cleanCell(cell) ?? '')
+}
+
 export function parseMarkdownTerms(text: string): TermRow[] {
   const lines = text.split(/\r?\n/)
-  const pipeRows = lines
-    .map((line) => line.trim())
-    .filter((line) => line.includes('|') && line.replace(/\|/g, '').trim() !== '')
+  const pipeRows = lines.map((line) => line.trim()).filter((line) => hasUnescapedPipe(line))
 
   if (pipeRows.length === 0) return parseTermText(text)
 
-  const table = pipeRows.map((line) =>
-    line
-      .replace(/^\|/, '')
-      .replace(/\|$/, '')
-      .split('|')
-      .map((cell) => cell.trim()),
-  )
+  const table = pipeRows.map((line) => splitMarkdownRow(line))
 
   const indexes = initHeader(table[0] || [])
+  const headerColumnCount = table[0]?.length ?? 0
   const isSeparator = (row: string[]) => row.every((cell) => /^:?-{1,}:?$/.test(cell))
   const dataRows = table
     .slice(1)
-    .filter((row) => row.length > 1 && !isSeparator(row))
+    .filter((row) => row.length === headerColumnCount && !isSeparator(row))
 
   const markdownRows = dataRows.flatMap((row) => {
     const source = row[indexes.source] ?? row[0] ?? ''
     const target = row[indexes.target] ?? row[1] ?? ''
-    if (!source && !target) return []
+    if (!source || !target) return []
     return [{ source, target }]
   })
 
-  if (markdownRows.length > 0) return markdownRows
-  return parseTermText(text)
+  return markdownRows
 }
 
 async function parseXlsxTerms(file: File): Promise<TermRow[]> {

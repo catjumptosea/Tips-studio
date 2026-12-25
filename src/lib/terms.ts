@@ -230,7 +230,7 @@ export function parseTermText(text: string): TermRow[] {
 
     const source = cells[columns.source] ?? cells[0] ?? ''
     const target = cells[columns.target] ?? cells[1] ?? ''
-    if (source || target) {
+    if (source && target) {
       rows.push({ source, target })
     }
   })
