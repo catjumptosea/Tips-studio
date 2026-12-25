@@ -51,6 +51,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+function hasText(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0
+}
+
 export function isProviderConfig(value: unknown): value is ProviderConfig {
   if (!isRecord(value)) return false
   return (
@@ -73,30 +77,35 @@ function isPromptWarning(value: unknown): value is PromptWarning {
 function isGeneratedPrompt(value: unknown): value is GeneratedPrompt {
   if (!isRecord(value)) return false
   if (typeof value.zh !== 'string' || typeof value.en !== 'string') return false
-  if (typeof value.component !== 'string' || typeof value.tone !== 'string') return false
-  if (typeof value.category !== 'string' || typeof value.raw !== 'string') return false
+  if (!hasText(value.component) || !hasText(value.tone) || !hasText(value.category)) return false
+  if (typeof value.raw !== 'string') return false
   if (value.parseStatus !== 'ok' && value.parseStatus !== 'fallback') return false
   if (!Array.isArray(value.warnings) || !value.warnings.every(isPromptWarning)) return false
   if (value.other !== undefined && typeof value.other !== 'string') return false
+
+  let validModeCount = 0
   if (value.results !== undefined) {
     if (!Array.isArray(value.results)) return false
     const validResults = value.results.every(
       (item) =>
         isRecord(item) &&
-        typeof item.mode === 'string' &&
-        typeof item.zh === 'string' &&
-        typeof item.en === 'string',
+        hasText(item.mode) &&
+        hasText(item.zh) &&
+        hasText(item.en),
     )
     if (!validResults) return false
+    validModeCount = value.results.length
   }
+
+  if (!hasText(value.zh) && !hasText(value.en) && validModeCount === 0) return false
   return true
 }
 
 function isHistoryItem(value: unknown): value is HistoryItem {
   if (!isRecord(value)) return false
-  if (typeof value.id !== 'string' || typeof value.createdAt !== 'string') return false
-  if (typeof value.categoryLabel !== 'string' || typeof value.toneLabel !== 'string') return false
-  if (typeof value.scene !== 'string' || typeof value.useReference !== 'boolean') return false
+  if (!hasText(value.id) || !hasText(value.createdAt)) return false
+  if (!hasText(value.categoryLabel) || !hasText(value.toneLabel)) return false
+  if (!hasText(value.scene) || typeof value.useReference !== 'boolean') return false
   if (typeof value.referenceText !== 'string') return false
   if (value.useSceneAsChinese !== undefined && typeof value.useSceneAsChinese !== 'boolean') return false
   if (value.modes !== undefined && (!Array.isArray(value.modes) || !value.modes.every((mode) => typeof mode === 'string'))) {
@@ -105,11 +114,31 @@ function isHistoryItem(value: unknown): value is HistoryItem {
   return isGeneratedPrompt(value.result)
 }
 
+export function sanitizeHistoryList(value: unknown): HistoryItem[] {
+  if (!Array.isArray(value)) return []
+  return value.filter(isHistoryItem)
+}
+
 export function isHistoryList(value: unknown): value is HistoryItem[] {
   return Array.isArray(value) && value.every(isHistoryItem)
 }
 
 export const loadProviderConfig = () => readJson<ProviderConfig | null>(CONFIG_KEY, null, isProviderConfig)
 export const saveProviderConfig = (value: ProviderConfig) => writeJson(CONFIG_KEY, value)
-export const loadHistory = () => readJson<HistoryItem[]>(HISTORY_KEY, [], isHistoryList)
+
+export function loadHistory(): HistoryItem[] {
+  try {
+    const raw = localStorage.getItem(HISTORY_KEY)
+    if (!raw) return []
+    const parsed: unknown = JSON.parse(raw)
+    if (isEnvelope(parsed)) {
+      if (parsed.schemaVersion !== STORAGE_SCHEMA_VERSION) return []
+      return sanitizeHistoryList(parsed.data)
+    }
+    return sanitizeHistoryList(parsed)
+  } catch {
+    return []
+  }
+}
+
 export const saveHistory = (value: HistoryItem[]) => writeJson(HISTORY_KEY, value)

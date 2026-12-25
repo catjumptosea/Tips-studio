@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Clock3, Search, Trash2, X } from 'lucide-react'
 import type { HistoryItem } from '../types'
+import { historySearchText } from '../lib/historySearch'
 
 type HistoryPanelProps = {
   items: HistoryItem[]
@@ -8,27 +9,6 @@ type HistoryPanelProps = {
   onDelete: (id: string) => void
   onClear: () => void
   onClose?: () => void
-}
-
-function historySearchText(item: HistoryItem) {
-  const result = item.result
-  const lengthTexts = (result.results ?? [])
-    .map((entry) => [entry.mode, entry.zh, entry.en].filter(Boolean).join(' '))
-    .join(' ')
-  return [
-    item.categoryLabel,
-    item.toneLabel,
-    item.scene,
-    item.referenceText,
-    result.zh,
-    result.en,
-    result.other,
-    result.raw,
-    lengthTexts,
-  ]
-    .filter(Boolean)
-    .join('\n')
-    .toLowerCase()
 }
 
 export function HistoryPanel({ items, onSelect, onDelete, onClear, onClose }: HistoryPanelProps) {
