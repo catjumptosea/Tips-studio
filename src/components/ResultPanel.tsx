@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Check, Clipboard, Copy, MessageCircle, RefreshCcw, SendHorizontal, Sparkles, TriangleAlert } from 'lucide-react'
 import type { GeneratedPrompt, PromptResultContext, PromptWarning } from '../types'
 import { getUsableModeResults, hasCompleteResultPair } from '../lib/resultModes'
+import { countTextChars, MAX_FOLLOW_UP_CHARS } from '../lib/textLimits'
 
 type ResultPanelProps = {
   result?: GeneratedPrompt
@@ -16,6 +17,8 @@ export function ResultPanel({ result, loading, error, onRegenerate, onFollowUp }
   const [activeTabId, setActiveTab] = useState('')
   const [followUpOpen, setFollowUpOpen] = useState(false)
   const [followUpText, setFollowUpText] = useState('')
+  const followUpLength = countTextChars(followUpText.trim())
+  const followUpTooLong = followUpLength > MAX_FOLLOW_UP_CHARS
 
   async function copy(text: string, id: string) {
     await navigator.clipboard.writeText(text)
@@ -221,15 +224,20 @@ export function ResultPanel({ result, loading, error, onRegenerate, onFollowUp }
           onSubmit={(event) => {
             event.preventDefault()
             const value = followUpText.trim()
-            if (!value || !activeResult) return
+            if (!value || !activeResult || followUpTooLong) return
             onFollowUp(value, activeResult)
             setFollowUpText('')
             setFollowUpOpen(false)
           }}
         >
-          <label className="follow-up-label" htmlFor="follow-up-input">
-            继续追问
-          </label>
+          <div className="follow-up-label-row">
+            <label className="follow-up-label" htmlFor="follow-up-input">
+              继续追问
+            </label>
+            <span className={followUpTooLong ? 'follow-up-count over-limit' : 'follow-up-count'}>
+              {followUpLength}/{MAX_FOLLOW_UP_CHARS}
+            </span>
+          </div>
           <textarea
             id="follow-up-input"
             className="follow-up-input"
@@ -237,7 +245,14 @@ export function ResultPanel({ result, loading, error, onRegenerate, onFollowUp }
             value={followUpText}
             onChange={(event) => setFollowUpText(event.target.value)}
             placeholder="例如：把这版文案改得更简洁，语气再正式一点。"
+            aria-invalid={followUpTooLong}
+            aria-describedby={followUpTooLong ? 'follow-up-length-error' : undefined}
           />
+          {followUpTooLong ? (
+            <p className="follow-up-error" id="follow-up-length-error" role="alert">
+              追问内容共 {followUpLength} 字，超过上限 {MAX_FOLLOW_UP_CHARS} 字，请精简后再发送。
+            </p>
+          ) : null}
           <div className="follow-up-actions">
             <button
               type="button"
@@ -249,7 +264,11 @@ export function ResultPanel({ result, loading, error, onRegenerate, onFollowUp }
             >
               取消
             </button>
-            <button type="submit" className="primary-button" disabled={!followUpText.trim()}>
+            <button
+              type="submit"
+              className="primary-button"
+              disabled={!followUpText.trim() || followUpTooLong}
+            >
               <SendHorizontal size={16} />
               发送并重新生成
             </button>

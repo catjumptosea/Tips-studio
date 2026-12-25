@@ -11,6 +11,7 @@ import type {
 } from './types'
 import { getCategory, getTone, promptCategories, toneOptions, providerPresets } from './data/options'
 import { clipGenerateInput, generatePrompt } from './lib/ai'
+import { countTextChars, MAX_REFERENCE_CHARS, MAX_SCENE_CHARS } from './lib/textLimits'
 import { validatePrompt } from './lib/validate'
 import { loadHistory, loadProviderConfig, saveHistory, saveProviderConfig, writeJson } from './lib/storage'
 import { Header } from './components/Header'
@@ -65,6 +66,7 @@ export default function App() {
   const [result, setResult] = useState<GeneratedPrompt>()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [inputError, setInputError] = useState('')
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [connection, setConnection] = useState<ConnectionState>(providerInit.connection)
@@ -120,6 +122,20 @@ export default function App() {
     return Boolean(config.apiKey.trim() && config.baseUrl.trim() && config.model.trim())
   }
 
+  function getInputLimitError() {
+    const sceneLength = countTextChars(scene.trim())
+    if (sceneLength > MAX_SCENE_CHARS) {
+      return `补充场景或中文词条共 ${sceneLength} 字，超过上限 ${MAX_SCENE_CHARS} 字，请精简后再生成。`
+    }
+    if (useReference) {
+      const referenceLength = countTextChars(referenceText.trim())
+      if (referenceLength > MAX_REFERENCE_CHARS) {
+        return `参考词条共 ${referenceLength} 字，超过上限 ${MAX_REFERENCE_CHARS} 字，请精简后再生成。`
+      }
+    }
+    return ''
+  }
+
   async function runGenerate(options?: { followUp?: string; followUpSource?: PromptResultContext }) {
     if (!scene.trim()) {
       setScenePromptOpen(true)
@@ -127,6 +143,15 @@ export default function App() {
       setError('')
       return
     }
+    const limitError = getInputLimitError()
+    if (limitError) {
+      setInputError(limitError)
+      setScenePromptOpen(false)
+      setConfigPromptOpen(false)
+      setError('')
+      return
+    }
+    setInputError('')
     setScenePromptOpen(false)
     if (!isModelConfigured()) {
       setConfigPromptOpen(true)
@@ -138,7 +163,7 @@ export default function App() {
     setError('')
     setActivePanel('result')
     try {
-      const output = await generatePrompt(clipGenerateInput({
+      const requestInput = clipGenerateInput({
         category,
         tone,
         scene,
@@ -149,7 +174,8 @@ export default function App() {
         followUp: options?.followUp,
         currentResult: options?.followUp ? options.followUpSource : undefined,
         config,
-      }))
+      })
+      const output = await generatePrompt(requestInput)
       const checked = validatePrompt(output, category)
       setResult(checked)
       const now = new Date()
@@ -158,10 +184,10 @@ export default function App() {
         createdAt: now.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }),
         categoryLabel: category.label,
         toneLabel: tone.label,
-        scene,
+        scene: requestInput.scene,
         useSceneAsChinese,
         useReference,
-        referenceText,
+        referenceText: requestInput.referenceText,
         modes: category.modes?.length ? modes : undefined,
         result: checked,
       }
@@ -205,10 +231,12 @@ export default function App() {
   function handleAddReference(text: string) {
     setUseReference(true)
     setReferenceText(text)
+    setInputError('')
   }
 
   function selectHistory(item: HistoryItem) {
     setResult(item.result)
+    setInputError('')
     setActivePanel('result')
     setHistoryOpen(false)
     const category = promptCategories.find((c) => c.label === item.categoryLabel)
@@ -233,6 +261,8 @@ export default function App() {
   }
 
   const modelLabel = config.model
+  const sceneCharCount = countTextChars(scene.trim())
+  const referenceCharCount = countTextChars(referenceText.trim())
 
   return (
     <div className="app-shell">
@@ -297,7 +327,10 @@ export default function App() {
                 type="button"
                 className="text-clear-button"
                 disabled={!scene}
-                onClick={() => setScene('')}
+                onClick={() => {
+                  setScene('')
+                  setInputError('')
+                }}
                 aria-label="清空补充场景或功能描述"
               >
                 清空
@@ -311,11 +344,14 @@ export default function App() {
                 value={scene}
                 onChange={(event) => {
                   setScene(event.target.value)
+                  setInputError('')
                   if (event.target.value.trim()) setScenePromptOpen(false)
                 }}
                 placeholder="例如：删除项目列表中的一条记录，用户误操作会造成不可恢复的损失。"
               />
-              <span className="textarea-count">{scene.length}</span>
+              <span className={sceneCharCount > MAX_SCENE_CHARS ? 'textarea-count over-limit' : 'textarea-count'}>
+                {sceneCharCount}/{MAX_SCENE_CHARS}
+              </span>
             </div>
 
             {scenePromptOpen ? (
@@ -371,7 +407,10 @@ export default function App() {
                   <input
                     type="checkbox"
                     checked={useReference}
-                    onChange={(event) => setUseReference(event.target.checked)}
+                    onChange={(event) => {
+                      setUseReference(event.target.checked)
+                      setInputError('')
+                    }}
                   />
                   <span className="track" />
                 </label>
@@ -381,7 +420,10 @@ export default function App() {
                     type="button"
                     className="text-clear-button reference-clear-button"
                     disabled={!referenceText}
-                    onClick={() => setReferenceText('')}
+                    onClick={() => {
+                      setReferenceText('')
+                      setInputError('')
+                    }}
                     aria-label="清空参考词条"
                   >
                     清空
@@ -397,12 +439,24 @@ export default function App() {
                     className="reference-input"
                     rows={3}
                     value={referenceText}
-                    onChange={(event) => setReferenceText(event.target.value)}
-                placeholder="已有文案、命名风格或你想保持的用词。"
-              />
-              <span className="textarea-count">{referenceText.length}</span>
-            </div>
+                    onChange={(event) => {
+                      setReferenceText(event.target.value)
+                      setInputError('')
+                    }}
+                    placeholder="已有文案、命名风格或你想保持的用词。"
+                  />
+                  <span className={referenceCharCount > MAX_REFERENCE_CHARS ? 'textarea-count over-limit' : 'textarea-count'}>
+                    {referenceCharCount}/{MAX_REFERENCE_CHARS}
+                  </span>
+                </div>
               </>
+            ) : null}
+
+            {inputError ? (
+              <div className="required-prompt" role="alert">
+                <strong>输入内容超出长度限制</strong>
+                <span>{inputError}</span>
+              </div>
             ) : null}
 
             {configPromptOpen ? (

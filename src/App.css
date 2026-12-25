@@ -826,6 +826,11 @@
   background: rgba(255, 255, 255, 0.78);
 }
 
+.textarea-count.over-limit {
+  color: var(--danger);
+  font-weight: 700;
+}
+
 .textarea-meta {
   display: flex;
   align-items: center;
@@ -1487,10 +1492,28 @@
   padding: 13px;
 }
 
+.follow-up-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9px;
+}
+
 .follow-up-label {
   color: var(--text);
   font-size: 0.82rem;
   font-weight: 720;
+}
+
+.follow-up-count {
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.follow-up-count.over-limit {
+  color: var(--danger);
+  font-weight: 700;
 }
 
 .follow-up-input {
@@ -1513,6 +1536,17 @@
   outline: 0;
   border-color: var(--accent);
   box-shadow: 0 0 0 3px rgba(29, 111, 92, 0.12);
+}
+
+.follow-up-input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.follow-up-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.78rem;
+  line-height: 1.45;
 }
 
 .follow-up-actions {

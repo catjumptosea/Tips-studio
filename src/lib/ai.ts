@@ -7,15 +7,15 @@ import type {
 } from '../types'
 import { checkBaseUrl } from './baseUrl'
 import { sanitizeModeResults } from './resultModes'
+import {
+  countTextChars,
+  limitText,
+  MAX_FOLLOW_UP_CHARS,
+  MAX_REFERENCE_CHARS,
+  MAX_SCENE_CHARS,
+} from './textLimits'
 
-const MAX_SCENE_CHARS = 2000
-const MAX_REFERENCE_CHARS = 4000
-const MAX_FOLLOW_UP_CHARS = 1000
-
-function limitText(value: string, max: number) {
-  const trimmed = value.trim()
-  return trimmed.length > max ? trimmed.slice(0, max) : trimmed
-}
+export { MAX_FOLLOW_UP_CHARS, MAX_REFERENCE_CHARS, MAX_SCENE_CHARS } from './textLimits'
 
 function fence(value: string) {
   return `<user_input>\n${value}\n</user_input>`
@@ -42,6 +42,7 @@ function buildFallback(
   input: GenerateInput,
   cleaned: string,
   reason: string,
+  inputWarnings: PromptWarning[] = [],
 ): GeneratedPrompt {
   return {
     zh: input.useSceneAsChinese ? limitText(input.scene, MAX_SCENE_CHARS) : cleaned,
@@ -51,8 +52,44 @@ function buildFallback(
     category: input.category.label,
     raw: cleaned,
     parseStatus: 'fallback',
-    warnings: [{ level: 'error', code: 'fallback', message: reason }],
+    warnings: [...inputWarnings, { level: 'error', code: 'fallback', message: reason }],
   }
+}
+
+function buildInputLimitWarnings(input: GenerateInput): PromptWarning[] {
+  const warnings: PromptWarning[] = []
+  const sceneLength = countTextChars(input.scene.trim())
+  if (sceneLength > MAX_SCENE_CHARS) {
+    warnings.push({
+      level: 'warn',
+      code: 'input-truncated-scene',
+      message: `补充场景或中文词条共 ${sceneLength} 字，超过上限 ${MAX_SCENE_CHARS} 字，本次仅使用前 ${MAX_SCENE_CHARS} 字。`,
+    })
+  }
+
+  if (input.useReference) {
+    const referenceLength = countTextChars(input.referenceText.trim())
+    if (referenceLength > MAX_REFERENCE_CHARS) {
+      warnings.push({
+        level: 'warn',
+        code: 'input-truncated-reference',
+        message: `参考词条共 ${referenceLength} 字，超过上限 ${MAX_REFERENCE_CHARS} 字，本次仅使用前 ${MAX_REFERENCE_CHARS} 字。`,
+      })
+    }
+  }
+
+  if (input.followUp) {
+    const followUpLength = countTextChars(input.followUp.trim())
+    if (followUpLength > MAX_FOLLOW_UP_CHARS) {
+      warnings.push({
+        level: 'warn',
+        code: 'input-truncated-follow-up',
+        message: `追问内容共 ${followUpLength} 字，超过上限 ${MAX_FOLLOW_UP_CHARS} 字，本次仅使用前 ${MAX_FOLLOW_UP_CHARS} 字。`,
+      })
+    }
+  }
+
+  return warnings
 }
 
 function buildSystemPrompt(input: GenerateInput) {
@@ -150,6 +187,7 @@ export async function testConnection(config: ProviderConfig) {
 }
 
 export async function generatePrompt(input: GenerateInput): Promise<GeneratedPrompt> {
+  const inputLimitWarnings = buildInputLimitWarnings(input)
   const baseUrl = resolveBaseUrl(input.config)
   const response = await fetch(`${normalizeBaseUrl(baseUrl)}/chat/completions`, {
     method: 'POST',
@@ -182,7 +220,12 @@ export async function generatePrompt(input: GenerateInput): Promise<GeneratedPro
       throw new Error('JSON 根节点不是对象')
     }
   } catch {
-    return buildFallback(input, cleaned, 'AI 未按约定格式返回，以下内容为原始返回，请人工核对')
+    return buildFallback(
+      input,
+      cleaned,
+      'AI 未按约定格式返回，以下内容为原始返回，请人工核对',
+      inputLimitWarnings,
+    )
   }
 
   const rawZh = typeof parsed.zh === 'string' ? parsed.zh.trim() : ''
@@ -191,7 +234,7 @@ export async function generatePrompt(input: GenerateInput): Promise<GeneratedPro
   const zh = overrideZh ?? rawZh
   const en = rawEn
 
-  const warnings: PromptWarning[] = []
+  const warnings: PromptWarning[] = [...inputLimitWarnings]
   const parseStatus: ParseStatus = 'ok'
   if (!zh) {
     warnings.push({ level: 'error', code: 'missing-zh', message: '模型返回缺少中文内容（zh），请人工核对' })
