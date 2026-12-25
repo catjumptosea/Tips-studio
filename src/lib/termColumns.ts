@@ -17,6 +17,9 @@ function pickColumn(lower: string[], names: string[]) {
 
 export function resolveTermColumns(header: string[]): TermColumnIndexes {
   const lower = header.map((cell) => cell.toLowerCase().replace(/\s+/g, ''))
+  if (lower[0]?.startsWith('pslcode') && lower.includes('sourceaccesskey') && lower.includes('targetaccesskey')) {
+    return { hasHeader: true, source: 1, target: 2 }
+  }
   const sourceIndex = pickColumn(lower, SOURCE_NAMES)
   const targetIndex = pickColumn(lower, TARGET_NAMES)
 

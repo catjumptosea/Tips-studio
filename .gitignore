@@ -24,3 +24,6 @@ dev-server.pid
 *.njsproj
 *.sln
 *.sw?
+
+
+tmp
