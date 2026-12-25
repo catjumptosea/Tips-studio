@@ -246,8 +246,22 @@ function normalizeTerm(value: string) {
     .trim()
 }
 
+const EXACT_MATCH_WEIGHT = 1
+const PREFIX_MATCH_WEIGHT = 0.95
+const CONTAINS_MATCH_WEIGHT = 0.85
+const CJK_CHAR_WEIGHT = 2
+const PRIMARY_DIRECTION_WEIGHT = 1
+const SECONDARY_DIRECTION_WEIGHT = 0.7
+const NATURAL_PAIR_RATIO = 0.75
+
+type QueryLanguage = 'zh' | 'en'
+
 type NormalizedTerm = {
   norm: string
+  length: number
+  weightedLength: number
+  cjkCount: number
+  latinCount: number
 }
 
 type TermCacheItem = {
@@ -256,21 +270,117 @@ type TermCacheItem = {
   target: NormalizedTerm
 }
 
+type QuerySpec = {
+  term: NormalizedTerm
+  language: QueryLanguage
+}
+
 const termCacheByRows = new WeakMap<TermRow[], TermCacheItem[]>()
 
+function isCjkCodePoint(char: string) {
+  const code = char.codePointAt(0) ?? 0
+  return (
+    (code >= 0x3400 && code <= 0x4dbf) ||
+    (code >= 0x4e00 && code <= 0x9fff) ||
+    (code >= 0xf900 && code <= 0xfaff)
+  )
+}
+
 function buildNormalizedTerm(value: string): NormalizedTerm {
-  return { norm: normalizeTerm(value) }
+  const norm = normalizeTerm(value)
+  let weightedLength = 0
+  let cjkCount = 0
+  let latinCount = 0
+
+  for (const char of norm) {
+    if (/\s/.test(char)) continue
+    if (isCjkCodePoint(char)) {
+      cjkCount += 1
+      weightedLength += CJK_CHAR_WEIGHT
+    } else {
+      weightedLength += 1
+      if (/[A-Za-z]/.test(char)) latinCount += 1
+    }
+  }
+
+  return {
+    norm,
+    length: Array.from(norm).length,
+    weightedLength,
+    cjkCount,
+    latinCount,
+  }
+}
+
+function isChineseField(term: NormalizedTerm) {
+  return term.cjkCount > 0 && term.cjkCount * CJK_CHAR_WEIGHT >= term.latinCount
+}
+
+function getDirectionWeight(field: NormalizedTerm, language: QueryLanguage) {
+  if (language === 'zh') {
+    return isChineseField(field) ? PRIMARY_DIRECTION_WEIGHT : SECONDARY_DIRECTION_WEIGHT
+  }
+  return field.latinCount > 0 && !isChineseField(field)
+    ? PRIMARY_DIRECTION_WEIGHT
+    : SECONDARY_DIRECTION_WEIGHT
+}
+
+function getFieldMatchWeight(query: NormalizedTerm, field: NormalizedTerm) {
+  if (query.norm === '' || field.norm === '' || !field.norm.includes(query.norm)) return 0
+  if (query.norm === field.norm) return EXACT_MATCH_WEIGHT
+
+  const modeWeight = field.norm.startsWith(query.norm)
+    ? PREFIX_MATCH_WEIGHT
+    : CONTAINS_MATCH_WEIGHT
+  return (query.length / field.length) * modeWeight
+}
+
+function getPairQuality(source: NormalizedTerm, target: NormalizedTerm) {
+  const shorter = Math.min(source.weightedLength, target.weightedLength)
+  const longer = Math.max(source.weightedLength, target.weightedLength)
+  if (shorter <= 0 || longer <= 0) return 0
+  return Math.min(1, shorter / longer / NATURAL_PAIR_RATIO)
+}
+
+function scoreAgainstQuery(
+  query: QuerySpec,
+  source: NormalizedTerm,
+  target: NormalizedTerm,
+) {
+  const sourceMatch = getFieldMatchWeight(query.term, source)
+  const targetMatch = getFieldMatchWeight(query.term, target)
+  if (sourceMatch === 0 && targetMatch === 0) return 0
+
+  let weightedMatch = 0
+  let directionTotal = 0
+  if (sourceMatch > 0) {
+    const directionWeight = getDirectionWeight(source, query.language)
+    weightedMatch += sourceMatch * directionWeight
+    directionTotal += directionWeight
+  }
+  if (targetMatch > 0) {
+    const directionWeight = getDirectionWeight(target, query.language)
+    weightedMatch += targetMatch * directionWeight
+    directionTotal += directionWeight
+  }
+
+  const textRelevance = weightedMatch / directionTotal
+  const pairQuality = getPairQuality(source, target)
+  const score = Math.round(textRelevance * pairQuality * 100)
+  return Math.min(100, Math.max(1, score))
 }
 
 function getTermCache(rows: TermRow[]): TermCacheItem[] {
   const cached = termCacheByRows.get(rows)
   if (cached) return cached
 
-  const items = rows.map((row) => ({
-    row,
-    source: buildNormalizedTerm(row.source),
-    target: buildNormalizedTerm(row.target),
-  }))
+  const items: TermCacheItem[] = []
+  rows.forEach((row) => {
+    const source = buildNormalizedTerm(row.source)
+    const target = buildNormalizedTerm(row.target)
+    if (source.weightedLength === 0 || target.weightedLength === 0) return
+    items.push({ row, source, target })
+  })
   termCacheByRows.set(rows, items)
   return items
 }
@@ -288,6 +398,11 @@ export async function searchTerms(
   const matches: TermMatch[] = []
   const zhTerm = buildNormalizedTerm(zh)
   const enTerm = buildNormalizedTerm(en)
+  const queries: QuerySpec[] = []
+  if (zhTerm.norm !== '') queries.push({ term: zhTerm, language: 'zh' })
+  if (enTerm.norm !== '') queries.push({ term: enTerm, language: 'en' })
+  if (queries.length === 0) return []
+
   const total = enabledTables.reduce(
     (sum, table) => sum + getTermCache(table.rows).length,
     0,
@@ -298,36 +413,12 @@ export async function searchTerms(
     for (const item of getTermCache(table.rows)) {
       if (signal?.aborted) return []
 
-      const sourceNorm = item.source.norm
-      const targetNorm = item.target.norm
-      const containsZh =
-        zhTerm.norm !== '' &&
-        (sourceNorm.includes(zhTerm.norm) || targetNorm.includes(zhTerm.norm))
-      const containsEn =
-        enTerm.norm !== '' &&
-        (sourceNorm.includes(enTerm.norm) || targetNorm.includes(enTerm.norm))
-
-      if (containsZh || containsEn) {
-        let bestScore = 0
-        const considerScore = (queryLength: number, targetLength: number) => {
-          if (!targetLength) return
-          const score = Math.min(100, Math.round((queryLength / targetLength) * 100))
-          if (score > bestScore) bestScore = score
-        }
-
-        if (zhTerm.norm !== '' && sourceNorm.includes(zhTerm.norm)) {
-          considerScore(zhTerm.norm.length, sourceNorm.length)
-        }
-        if (zhTerm.norm !== '' && targetNorm.includes(zhTerm.norm)) {
-          considerScore(zhTerm.norm.length, targetNorm.length)
-        }
-        if (enTerm.norm !== '' && sourceNorm.includes(enTerm.norm)) {
-          considerScore(enTerm.norm.length, sourceNorm.length)
-        }
-        if (enTerm.norm !== '' && targetNorm.includes(enTerm.norm)) {
-          considerScore(enTerm.norm.length, targetNorm.length)
-        }
-
+      let bestScore = 0
+      for (const query of queries) {
+        const score = scoreAgainstQuery(query, item.source, item.target)
+        if (score > bestScore) bestScore = score
+      }
+      if (bestScore > 0) {
         matches.push({
           table: table.label,
           source: item.row.source,
