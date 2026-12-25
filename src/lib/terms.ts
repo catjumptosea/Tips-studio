@@ -113,48 +113,114 @@ export function saveTermLibraryPrefs(prefs: TermLibraryPrefs): boolean {
   return writeJson(TERM_PREFS_KEY, prefs)
 }
 
-function splitCsvLine(line: string, delimiter: string): string[] {
-  const cells: string[] = []
+function detectDelimiter(text: string) {
+  const counts: Record<string, number> = { '\t': 0, ';': 0, ',': 0 }
+  let inQuotes = false
+  let hasContent = false
+
+  for (let i = 0; i < text.length; i += 1) {
+    const char = text[i]
+    if (inQuotes) {
+      if (char === '"') {
+        if (text[i + 1] === '"') i += 1
+        else inQuotes = false
+      }
+      continue
+    }
+
+    if (char === '"') {
+      inQuotes = true
+      hasContent = true
+      continue
+    }
+
+    if (char === '\r' || char === '\n') {
+      if (char === '\r' && text[i + 1] === '\n') i += 1
+      if (hasContent) break
+      continue
+    }
+
+    if (char === '\t' || char === ';' || char === ',') {
+      counts[char] += 1
+      hasContent = true
+      continue
+    }
+
+    if (char.trim()) hasContent = true
+  }
+
+  if (counts['\t'] > 0) return '\t'
+  if (counts[';'] > 0) return ';'
+  return ','
+}
+
+function parseDelimitedRecords(text: string, delimiter: string): string[][] {
+  const records: string[][] = []
+  let record: string[] = []
   let current = ''
   let quoted = false
 
-  for (let i = 0; i < line.length; i += 1) {
-    const char = line[i]
-    if (char === '"') {
-      if (quoted && line[i + 1] === '"') {
-        current += '"'
-        i += 1
+  const pushField = () => {
+    record.push(current)
+    current = ''
+  }
+
+  const pushRecord = () => {
+    pushField()
+    records.push(record)
+    record = []
+  }
+
+  for (let i = 0; i < text.length; i += 1) {
+    const char = text[i]
+    if (quoted) {
+      if (char === '"') {
+        if (text[i + 1] === '"') {
+          current += '"'
+          i += 1
+        } else {
+          quoted = false
+        }
       } else {
-        quoted = !quoted
+        current += char
       }
-    } else if (char === delimiter && !quoted) {
-      cells.push(current)
+      continue
+    }
+
+    if (char === '"' && current.trim() === '') {
+      quoted = true
       current = ''
+    } else if (char === delimiter) {
+      pushField()
+    } else if (char === '\r' || char === '\n') {
+      if (char === '\r' && text[i + 1] === '\n') i += 1
+      pushRecord()
     } else {
       current += char
     }
   }
 
-  cells.push(current)
-  return cells.map((cell) => cell.trim())
-}
-
-function detectDelimiter(line: string) {
-  if (line.includes('\t')) return '\t'
-  if (line.includes(';')) return ';'
-  return ','
+  if (current.length > 0 || record.length > 0) pushRecord()
+  return records
 }
 
 function cleanCell(value: string) {
-  return value.replace(/\s+/g, ' ').trim()
+  return value
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => line.replace(/\s+/g, ' ').trim())
+    .join('\n')
+    .trim()
 }
 
 export function parseTermText(text: string): TermRow[] {
-  const lines = text.split(/\r?\n/).filter((line) => line.trim())
-  if (lines.length < 2) return []
-  const delimiter = detectDelimiter(lines[0])
+  const normalizedText = text.replace(/^\uFEFF/, '')
+  const delimiter = detectDelimiter(normalizedText)
+  const table = parseDelimitedRecords(normalizedText, delimiter)
+    .map((cells) => cells.map(cleanCell))
+    .filter((cells) => cells.some(Boolean))
+  if (table.length < 2) return []
   const rows: TermRow[] = []
-  const table = lines.map((line) => splitCsvLine(line, delimiter).map(cleanCell))
   const columns = resolveTermColumns(table[0] ?? [])
   const data = columns.hasHeader ? table.slice(1) : table
 
